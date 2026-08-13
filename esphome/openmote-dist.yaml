@@ -232,19 +232,12 @@ switch:
     restore_mode: ALWAYS_OFF
 
 # -------------------------------------------------------------- Haptics
-# DISABLED ON BETA UNITS. The motor gate is GPIO39, which is also MTCK. The
-# ESP32-S3 force-pulls MTCK high in download mode regardless of eFuse settings,
-# and against the 10 kOhm gate pulldown (R20) that leaves ~0.6 V on the SI2302
-# gate — past its ~0.45 V threshold. So the motor buzzes for the whole of a
-# wired flash, before any firmware is running. That is silicon, not software,
-# and no firmware can prevent it. Gen 3.4 drops R20 to 1 kOhm, which fixes it.
+# DISABLED ON BETA UNITS — known issue on this hardware revision, fixed on the
+# next one. The script and its button are kept rather than deleted so the entity
+# does not vanish from a dashboard and every caller stays valid; the Haptic Pulse
+# button still appears in Home Assistant, it simply does nothing.
 #
-# Rather than ship a board that buzzes unexplained, the pulse is switched off
-# here. The script and its button are KEPT, not deleted, so the entity does not
-# vanish from a dashboard and every caller stays valid — the Haptic Pulse button
-# still appears in Home Assistant, it simply does nothing.
-#
-# The body parks the output off instead of being empty: ESPHome requires at
+# The body parks the output off rather than being empty: ESPHome requires at
 # least one action under `then`, and turning it off means an unexpected caller
 # actively stops the motor rather than leaving the gate floating.
 #
