@@ -1,0 +1,103 @@
+# OpenMote — Home Assistant dashboard card
+#
+# The auto-generated device page cannot show your order. Home Assistant groups
+# entities into Controls, then Sensors, then Diagnostic, and sorts within each
+# group — so the LEDs (a Control) always render above the buttons (a Sensor),
+# whatever the YAML says. A dashboard card is the only place the order is yours.
+#
+# TO USE — the safe way, which touches nothing else on your dashboard:
+#
+#   1. Open Home Assistant and go to your dashboard (usually "Overview").
+#   2. Click the pencil icon, top right, to edit.
+#      If it says the dashboard is managed automatically, choose "Take control"
+#      first. That converts the auto-generated Overview into one you can edit,
+#      and it cannot be undone — so if you like the default, add a new dashboard
+#      under Settings > Dashboards instead and put this there.
+#   3. Click "+ Add Card", scroll to the bottom, pick "Manual".
+#   4. Delete the placeholder content and paste this whole file in. Save.
+#
+# Avoid the three-dot "Raw configuration editor" for this. That edits the entire
+# dashboard at once, and pasting a single card into it replaces everything else
+# you have.
+#
+# Entity IDs assume the device is named "openmote". If Home Assistant appended
+# a suffix on adoption (openmote_2 and similar), fix the prefix throughout.
+# To check a real one: Settings > Devices & Services > OpenMote, click any
+# entity, and the ID is in its settings.
+
+type: vertical-stack
+cards:
+  # ---------------------------------------------------------- Buttons
+  - type: entities
+    title: OpenMote — Buttons
+    show_header_toggle: false
+    entities:
+      - entity: binary_sensor.openmote_a_button
+        name: A
+      - entity: binary_sensor.openmote_b_button
+        name: B
+      - type: divider
+      - entity: binary_sensor.openmote_d_pad_up
+        name: Up
+      - entity: binary_sensor.openmote_d_pad_down
+        name: Down
+      - entity: binary_sensor.openmote_d_pad_left
+        name: Left
+      - entity: binary_sensor.openmote_d_pad_right
+        name: Right
+      - type: divider
+      - entity: binary_sensor.openmote_1_button
+        name: "1"
+      - entity: binary_sensor.openmote_2_button
+        name: "2"
+      - entity: binary_sensor.openmote_plus_button
+        name: Plus
+      - entity: binary_sensor.openmote_minus_button
+        name: Minus
+      - entity: binary_sensor.openmote_home_button
+        name: Home
+      - entity: binary_sensor.openmote_power_button
+        name: Power
+
+  # ------------------------------------------------------ Player LEDs
+  - type: entities
+    title: Player LEDs
+    show_header_toggle: false
+    entities:
+      - entity: light.openmote_player_led_1
+        name: LED 1
+      - entity: light.openmote_player_led_2
+        name: LED 2
+      - entity: light.openmote_player_led_3
+        name: LED 3
+      - entity: light.openmote_player_led_4
+        name: LED 4
+
+  # --------------------------------------------------- Amp and haptic
+  - type: entities
+    title: Audio and Haptics
+    show_header_toggle: false
+    entities:
+      - entity: switch.openmote_amplifier_enable
+        name: Amplifier
+      # Inert on beta units — the motor is disabled in openmote-dist.yaml. The
+      # entity is kept so the card stays valid when it is re-enabled on Gen 3.4.
+      - entity: button.openmote_haptic_pulse
+        name: Haptic Pulse (disabled)
+
+  # ------------------------------------------------------------- IMU
+  - type: entities
+    title: Motion
+    show_header_toggle: false
+    entities:
+      - entity: sensor.openmote_accel_x
+        name: Accel X
+      - entity: sensor.openmote_accel_y
+        name: Accel Y
+      - entity: sensor.openmote_accel_z
+        name: Accel Z
+      - type: divider
+      - entity: sensor.openmote_pitch
+        name: Pitch
+      - entity: sensor.openmote_roll
+        name: Roll
