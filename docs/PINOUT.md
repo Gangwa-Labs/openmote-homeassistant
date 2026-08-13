@@ -39,8 +39,8 @@ The ESP32-S3 has no GPIO 22–25; they are omitted rather than missing.
 | 26–32 | — | **SPI flash** | — | 🚫 reserved by the module |
 | 33–37 | — | **Octal PSRAM** | — | 🚫 reserved on the N16R8 |
 | 38 | A_BUTT | A button | — | |
-| 39 | RMBL | Rumble motor gate (Q1) | — | ⚠ MTCK — pulled up in download mode, see below |
-| 40 | LEFT_BUTT | D-pad Left | — | MTDO — also pulled up in download mode (harmless) |
+| 39 | RMBL | Rumble motor gate (Q1) | — | MTCK — see below |
+| 40 | LEFT_BUTT | D-pad Left | — | MTDO — pulled up in download mode (harmless) |
 | 41 | IR40 | IR LED transmit (D6 via Q2) | — | MTDI |
 | 42 | B_BUTT | B button (trigger) | — | MTMS |
 | 43 | UP_BUTT | D-pad Up | — | ⚠ default U0TXD |
@@ -140,11 +140,10 @@ successful reading, but the practical advice is: **take a reading before
 fine. Fixed in Gen 3.4 by moving the tap to ADC1.
 
 ### ⚠ GPIO39 rumble twitches during flashing
-GPIO39 is MTCK, which the ESP32-S3 force-pulls-up in download mode regardless of
-eFuse settings. Against the 10 kΩ gate pulldown (R20) that puts ~0.6 V on the
-SI2302 gate — past its ~0.45 V threshold — so **the motor buzzes while you are
-uploading firmware.** This is hardware, not software; no firmware is running at
-that point. Harmless. Fixed in Gen 3.4 by dropping R20 to 1 kΩ.
+**The motor buzzes while you are uploading firmware over USB.** No firmware is
+running at that point, so nothing you flash can prevent it. Known, harmless, and
+fixed on the next board revision. The motor is disabled in firmware on beta
+units regardless.
 
 ### ⚠ GPIO43/44 are the D-pad, not the serial port
 These are the default UART0 TX/RX. On the OpenMote they are Up and Down.
