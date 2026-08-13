@@ -153,7 +153,8 @@ garbage into a UART0 log. `OpenMote::begin()` claims both pins as inputs.
 ### ⚠ Strapping pins in use
 GPIO0 (Power button), GPIO3 (LED4), GPIO45 (breakout), GPIO46 (LED3). Driving
 them at runtime is fine; just don't hold them at the wrong level across a reset.
-In particular, holding the Power button while resetting drops the board into
+In particular, holding **Power** (top edge) while tapping **Sync** (the reset
+button, under the battery cover on the back, bottom right) drops the board into
 download mode — which is exactly how you recover a bricked board.
 
 ### ⚠ SD_MODE (GPIO21) is not a plain digital enable

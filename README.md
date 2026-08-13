@@ -79,7 +79,8 @@ fault that isn't yours.
 **One thing you will notice:** the motor buzzes while you're flashing the board
 over USB, and there's nothing the firmware can do about it — it happens before
 any code is running. It's harmless and we know about it. If the buzz carries on
-after a flash finishes, tap **Reset**.
+after a flash finishes, tap **Sync** — the reset button, under the battery cover
+on the back, bottom right.
 
 To turn the motor back on, restore the script body in `openmote-dist.yaml`:
 
@@ -131,11 +132,18 @@ WiFi over the USB cable instead of the hotspot.
 
 ### Download mode
 
-If flashing won't connect:
+If flashing won't connect, force the bootloader. Two buttons are involved and
+they're on opposite sides of the board:
 
-1. **Hold** the Power button (GPIO0, the boot strap).
-2. **Tap** Reset while still holding Power.
-3. **Release** Power, then retry.
+- **Power** — on the top edge of the controller, labelled `Power`.
+- **Sync** — this is the reset button. **Slide off the battery cover on the
+  back**; it's in the **bottom right**, labelled `Sync`.
+
+Then:
+
+1. **Hold** Power.
+2. **Tap** Sync while still holding Power.
+3. **Release** Power, then retry the flash.
 
 Same trick recovers a board that won't boot.
 
@@ -177,4 +185,6 @@ Arduino, PlatformIO and ESP-IDF material lives in the
 Problems, or something you'd change? Open an issue — we'd genuinely rather hear
 it than not.
 
-MIT licensed.
+**Licence:** not settled yet — we're still deciding which open-source licence to
+go with, so nothing here carries one for now. Ask us if you want to reuse any of
+it in the meantime and we'll sort it out.
