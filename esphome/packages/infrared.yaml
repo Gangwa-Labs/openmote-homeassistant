@@ -1,0 +1,35 @@
+# OpenMote optional package: infrared
+#
+# Optional package. To add it, uncomment `packages:` and its infrared line in
+# openmote.yaml.
+#
+# Adds two infrared entities that Home Assistant's own infrared support can
+# use: one to send codes, one to receive them, through ESPHome's IR/RF proxy.
+
+remote_receiver:
+  id: ir_rx
+  pin:
+    number: GPIO1
+    mode: {input: true}
+    inverted: true  # the receiver output is active low
+
+remote_transmitter:
+  id: ir_tx
+  pin: GPIO41
+  # The IR LED is AC-coupled, so it needs a carrier: never 0% or 100%.
+  # 33% matches the OpenMote Arduino library.
+  carrier_duty_percent: 33%
+  non_blocking: true
+
+infrared:
+  - platform: ir_rf_proxy
+    id: ir_transmitter
+    name: "IR Transmitter"
+    remote_transmitter_id: ir_tx
+  - platform: ir_rf_proxy
+    id: ir_receiver
+    name: "IR Receiver"
+    remote_receiver_id: ir_rx
+    # Information for Home Assistant only; it does not change the hardware.
+    # The receiver on the board is a 38 kHz part.
+    receiver_frequency: 38kHz

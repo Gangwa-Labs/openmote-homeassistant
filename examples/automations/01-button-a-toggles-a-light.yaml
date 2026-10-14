@@ -1,0 +1,17 @@
+# Press A to turn a light on or off.
+# press_end comes when a short press ends. press_start comes the moment you press: use it instead if A has no long-press job.
+# Use your remote's own entity ids, from its device page in Home Assistant (they look like event.openmote_1a2b3c_button_a), and replace light.living_room with your light.
+alias: "OpenMote: A toggles a light"
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: event.openmote_1a2b3c_button_a
+    not_from: [unavailable]
+    not_to: [unavailable]
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state is not none and trigger.to_state.attributes.event_type == 'press_end' }}"
+actions:
+  - action: light.toggle
+    target:
+      entity_id: light.living_room

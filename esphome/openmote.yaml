@@ -1,0 +1,603 @@
+# OpenMote for ESPHome
+#
+# The configuration for the OpenMote remote: 12 buttons, 4 LEDs, a vibration
+# motor and motion readings, all as Home Assistant entities, with no custom
+# integration and no cloud. The speaker and the infrared emitter and receiver
+# have their own packages in packages/.
+#
+# openmote.factory.yaml, the file you flash, is this
+# one plus a few extras for first-time setup. If you click Take Control in
+# ESPHome Device Builder, this is the file you get and edit.
+#
+# WiFi details stay out of this file on purpose. ESPHome keeps the network you
+# enter during setup only while the config names none, so a network written in
+# here replaces yours the next time the remote is updated.
+#
+# Keep the entity names as they are. Home Assistant builds entity ids from
+# them, so renaming one breaks every automation that uses it.
+
+substitutions:
+  name: openmote
+  friendly_name: OpenMote
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  # The motion: component used below arrived in ESPHome 2026.6.0.
+  min_version: 2026.6.0
+  # Adds the last 6 characters of the MAC address (openmote-1a2b3c), so two
+  # remotes on one network never fight over the same name.
+  name_add_mac_suffix: true
+  project:
+    name: "Hat & Hammer.OpenMote"
+    version: "26.10.1"
+  on_boot:
+    priority: 600
+    then:
+      # The motor output already starts at zero. This repeats it, so nothing
+      # can leave the motor running after a restart.
+      - output.turn_off: haptic_out
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+# The ESP32-S3-WROOM-1 module on this board has 16 MB flash and 8 MB octal
+# PSRAM, so the mode must be octal. Set to quad, the board boot-loops.
+psram:
+  id: psram_component
+  mode: octal
+  speed: 80MHz
+
+logger:
+  id: logger_component
+  # Logs go out over the USB-C port. The default serial pins (GPIO43 and 44)
+  # are D-pad Up and Down on this board.
+  hardware_uart: USB_SERIAL_JTAG
+  level: INFO
+
+api:
+  id: api_server
+  # Encrypted. Home Assistant creates a key for this remote when you add it and
+  # stores it, so there is nothing to type. See docs/security.md.
+  # FIXED KEY: change the line below to  encryption: {key: "<your 44-character base64 key>"}
+  # ENCRYPTION OFF: delete the line below. Read docs/security.md first.
+  encryption:
+  actions:
+    # Callable from Home Assistant scripts and automations as
+    # esphome.openmote_1a2b3c_vibrate (with your remote's suffix).
+    - action: vibrate
+      variables:
+        duration_ms: int
+      then:
+        - script.execute:
+            id: haptic_pulse
+            duration_ms: !lambda "return std::clamp<int32_t>(duration_ms, 50, 500);"
+
+ota:
+  - platform: esphome
+    id: ota_esphome
+    # Every OpenMote uses this same, public password. Change it before
+    # you rely on it.
+    # docs/security.md explains what it protects and how to change it safely.
+    password: "CHANGE-ME-OTA"
+
+wifi:
+  id: wifi_component
+  # Open setup hotspot, named after the remote (openmote-1a2b3c). It starts
+  # straight away when no network has been set up, and otherwise only after
+  # the remote has been unable to reach your network for 90 seconds.
+  ap: {}
+
+# The setup page you see after joining the hotspot.
+captive_portal:
+  id: captive_portal_component
+
+# Optional extras for the speaker and infrared. To add one, uncomment
+# `packages:` and that extra's line.
+# Change the URL if you host the config somewhere else. From a copy of this
+# repo you can use `!include packages/speaker.yaml` and so on instead.
+# packages:
+#   speaker: github://openmote/openmote-homeassistant/esphome/packages/speaker.yaml@main
+#   infrared: github://openmote/openmote-homeassistant/esphome/packages/infrared.yaml@main
+
+i2c:
+  id: i2c_bus
+  sda: GPIO16
+  scl: GPIO15
+  frequency: 400kHz
+  # Scans the bus at boot. To see the result in the log, raise the logger
+  # level to CONFIG or DEBUG.
+  scan: true
+
+# ---------------------------------------------------------------- Buttons
+#
+# Each button appears twice in Home Assistant:
+#
+#   "Button A" and so on: an event entity. Use it to trigger automations. It
+#   sends Home Assistant's standard button event types:
+#       press_start       every press, the moment it registers
+#       press_end         a short press: released within 0.8 s, sent 20 to
+#                         25 ms after you let go
+#       long_press_start  held for 0.8 s, sent while you are still holding
+#                         (about 0.82 s after you press)
+#       long_press_end    released after a long_press_start
+#   A short press sends press_start then press_end. A hold sends press_start,
+#   long_press_start, and long_press_end when you let go.
+#   "Button A held" and so on: on while the button is down, off when it is up.
+#       Use it for hold-to-repeat, or as a shift key for the other buttons.
+#
+# Double press is yours to add, one button at a time. To tell a short press
+# from a double, the remote has to wait after every release to see whether a
+# second press follows, so press_end on that button arrives later. To add it:
+# add multi_press_ongoing and multi_press_end to its event_types, add these
+# entries to its on_multi_click
+#     - timing: [ON for at most 0.4s, OFF for at most 0.3s, ON for at least 0s]
+#       invalid_cooldown: 0s
+#       then: [event.trigger: {id: button_a, event_type: multi_press_ongoing}]
+#     - timing: [ON for at most 0.4s, OFF for at most 0.3s, ON for at most 0.4s, OFF for at least 0.2s]
+#       invalid_cooldown: 0s
+#       then: [event.trigger: {id: button_a, event_type: multi_press_end}]
+# and change its press_end timing to [ON for at most 0.8s, OFF for at least 0.3s].
+# multi_press_ongoing then comes with the second press, multi_press_end 0.2 s
+# after you let go of it, and press_end on that button about 0.33 s after you
+# let go.
+#
+# Debounce: ESPHome's documented `delayed_on_off` filter. A change only counts
+# once the contact has stayed that way for a moment, so bounce, a brief loss of
+# contact while you hold a button, or a light brush of the pad next to it is
+# not a press. Membrane pads (A, 1, 2 and the D-pad): a press counts after 20 ms
+# of contact, a release after 25 ms of no contact. Tact switches (B, Plus,
+# Minus, Home, Power): 20 ms both ways. That adds about 20 to 25 ms to each
+# press and release.
+#
+# invalid_cooldown: 0s means a quick press straight after a long hold (or a hold
+# straight after a quick press) is never ignored. ESPHome's default is 1 s.
+#
+# All buttons switch to ground with the chip's internal pull-up, so pressed reads
+# LOW and every pin is inverted.
+
+binary_sensor:
+  - platform: gpio
+    id: button_a_held
+    name: "Button A held"
+    pin: {number: GPIO38, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: {time_on: 20ms, time_off: 25ms}]
+    on_press:
+      - event.trigger: {id: button_a, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(button_a).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: button_a, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_a, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_a, event_type: long_press_start}]
+
+  - platform: gpio
+    id: button_b_held
+    name: "Button B held"
+    pin: {number: GPIO42, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: 20ms]
+    on_press:
+      - event.trigger: {id: button_b, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(button_b).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: button_b, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_b, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_b, event_type: long_press_start}]
+
+  - platform: gpio
+    id: button_1_held
+    name: "Button 1 held"
+    pin: {number: GPIO18, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: {time_on: 20ms, time_off: 25ms}]
+    on_press:
+      - event.trigger: {id: button_1, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(button_1).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: button_1, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_1, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_1, event_type: long_press_start}]
+
+  - platform: gpio
+    id: button_2_held
+    name: "Button 2 held"
+    pin: {number: GPIO8, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: {time_on: 20ms, time_off: 25ms}]
+    on_press:
+      - event.trigger: {id: button_2, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(button_2).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: button_2, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_2, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_2, event_type: long_press_start}]
+
+  - platform: gpio
+    id: button_plus_held
+    name: "Button Plus held"
+    pin: {number: GPIO4, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: 20ms]
+    on_press:
+      - event.trigger: {id: button_plus, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(button_plus).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: button_plus, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_plus, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_plus, event_type: long_press_start}]
+
+  - platform: gpio
+    id: button_minus_held
+    name: "Button Minus held"
+    pin: {number: GPIO13, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: 20ms]
+    on_press:
+      - event.trigger: {id: button_minus, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(button_minus).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: button_minus, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_minus, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_minus, event_type: long_press_start}]
+
+  - platform: gpio
+    id: button_home_held
+    name: "Button Home held"
+    pin: {number: GPIO17, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: 20ms]
+    on_press:
+      - event.trigger: {id: button_home, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(button_home).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: button_home, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_home, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_home, event_type: long_press_start}]
+
+  # GPIO0 is also the boot pin: holding Power while the board resets puts it in
+  # download mode for flashing over USB. Pressing it while running is fine.
+  - platform: gpio
+    id: button_power_held
+    name: "Button Power held"
+    pin: {number: GPIO0, mode: {input: true, pullup: true}, inverted: true, ignore_strapping_warning: true}
+    filters: [delayed_on_off: 20ms]
+    on_press:
+      - event.trigger: {id: button_power, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(button_power).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: button_power, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_power, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: button_power, event_type: long_press_start}]
+
+  - platform: gpio
+    id: dpad_up_held
+    name: "D-pad Up held"
+    pin: {number: GPIO43, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: {time_on: 20ms, time_off: 25ms}]
+    on_press:
+      - event.trigger: {id: dpad_up, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(dpad_up).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: dpad_up, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: dpad_up, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: dpad_up, event_type: long_press_start}]
+
+  - platform: gpio
+    id: dpad_down_held
+    name: "D-pad Down held"
+    pin: {number: GPIO44, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: {time_on: 20ms, time_off: 25ms}]
+    on_press:
+      - event.trigger: {id: dpad_down, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(dpad_down).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: dpad_down, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: dpad_down, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: dpad_down, event_type: long_press_start}]
+
+  - platform: gpio
+    id: dpad_left_held
+    name: "D-pad Left held"
+    pin: {number: GPIO40, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: {time_on: 20ms, time_off: 25ms}]
+    on_press:
+      - event.trigger: {id: dpad_left, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(dpad_left).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: dpad_left, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: dpad_left, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: dpad_left, event_type: long_press_start}]
+
+  - platform: gpio
+    id: dpad_right_held
+    name: "D-pad Right held"
+    pin: {number: GPIO2, mode: {input: true, pullup: true}, inverted: true}
+    filters: [delayed_on_off: {time_on: 20ms, time_off: 25ms}]
+    on_press:
+      - event.trigger: {id: dpad_right, event_type: press_start}
+      - script.execute: press_feedback
+    on_release:
+      - if: {condition: {lambda: 'return id(dpad_right).get_last_event_type() == "long_press_start";'}, then: [event.trigger: {id: dpad_right, event_type: long_press_end}]}
+    on_multi_click:
+      - timing: [ON for at most 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: dpad_right, event_type: press_end}]
+      - timing: [ON for at least 0.8s]
+        invalid_cooldown: 0s
+        then: [event.trigger: {id: dpad_right, event_type: long_press_start}]
+
+  # Diagnostics
+  - platform: status
+    id: connection_status
+    name: "Status"
+    entity_category: diagnostic
+
+event:
+  - {platform: template, id: button_a, name: "Button A", icon: "mdi:alpha-a-circle", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: button_b, name: "Button B", icon: "mdi:alpha-b-circle", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: button_1, name: "Button 1", icon: "mdi:numeric-1-circle", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: button_2, name: "Button 2", icon: "mdi:numeric-2-circle", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: button_plus, name: "Button Plus", icon: "mdi:plus-circle", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: button_minus, name: "Button Minus", icon: "mdi:minus-circle", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: button_home, name: "Button Home", icon: "mdi:home-circle", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: button_power, name: "Button Power", icon: "mdi:power", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: dpad_up, name: "D-pad Up", icon: "mdi:arrow-up-bold", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: dpad_down, name: "D-pad Down", icon: "mdi:arrow-down-bold", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: dpad_left, name: "D-pad Left", icon: "mdi:arrow-left-bold", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+  - {platform: template, id: dpad_right, name: "D-pad Right", icon: "mdi:arrow-right-bold", device_class: button, event_types: [press_start, press_end, long_press_start, long_press_end]}
+
+# ---------------------------------------------------------------- Outputs
+
+output:
+  # The 4 LEDs, active high.
+  - {platform: gpio, id: led_1_out, pin: GPIO10}
+  - {platform: gpio, id: led_2_out, pin: GPIO9}
+  # GPIO46 and GPIO3 are boot pins, which only matter during a reset. The LEDs
+  # are safe to drive while running.
+  - {platform: gpio, id: led_3_out, pin: {number: GPIO46, ignore_strapping_warning: true}}
+  - {platform: gpio, id: led_4_out, pin: {number: GPIO3, ignore_strapping_warning: true}}
+
+  # Vibration motor. 220 Hz PWM, the setting used on every OpenMote demo.
+  # max_power is a hard ceiling: asking this output for 100% gives 55% duty, so
+  # no output action in this file, or added to it later, can drive the motor
+  # harder. Leave max_power at 0.55: above that the motor can brown out the board.
+  - platform: ledc
+    id: haptic_out
+    pin: GPIO39
+    frequency: 220Hz
+    max_power: 0.55
+
+light:
+  - {platform: binary, id: led_1, name: "LED 1", output: led_1_out}
+  - {platform: binary, id: led_2, name: "LED 2", output: led_2_out}
+  - {platform: binary, id: led_3, name: "LED 3", output: led_3_out}
+  - {platform: binary, id: led_4, name: "LED 4", output: led_4_out}
+
+switch:
+  # Speaker amplifier on/off line. Held off so the amplifier stays silent and
+  # draws almost nothing. Not shown in Home Assistant. Only the optional speaker
+  # package (esphome/packages/speaker.yaml) turns it on, while sound plays.
+  - platform: gpio
+    id: amp_enable
+    pin: GPIO21
+    internal: true
+    restore_mode: ALWAYS_OFF
+
+  - platform: template
+    id: vibrate_on_press
+    name: "Vibrate on press"
+    icon: "mdi:vibrate"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+# ------------------------------------------------------------------ Haptic
+
+number:
+  # Strength as motor duty in percent. 55 is the most this board takes, and
+  # about 30 is where the motor starts reliably.
+  - platform: template
+    id: vibration_strength
+    name: "Vibration strength"
+    icon: "mdi:vibrate"
+    entity_category: config
+    unit_of_measurement: "%"
+    mode: slider
+    min_value: 30
+    max_value: 55
+    step: 5
+    initial_value: 55
+    restore_value: true
+    optimistic: true
+
+button:
+  - platform: template
+    id: vibrate
+    name: "Vibrate"
+    icon: "mdi:vibrate"
+    on_press:
+      - script.execute:
+          id: haptic_pulse
+          duration_ms: 150
+
+  # Diagnostics
+  - platform: restart
+    id: restart_button
+    name: "Restart"
+    entity_category: diagnostic
+    disabled_by_default: true
+  - platform: safe_mode
+    id: safe_mode_button
+    name: "Safe mode"
+    entity_category: diagnostic
+    disabled_by_default: true
+
+script:
+  # One pulse at the current Vibration strength. A new pulse replaces one that
+  # is still running, and every pulse ends with the motor off.
+  - id: haptic_pulse
+    mode: restart
+    parameters:
+      duration_ms: int
+    then:
+      - output.set_level:
+          id: haptic_out
+          # 55 maps to 100% of the output, which max_power turns into 55% duty.
+          level: !lambda |-
+            float strength = id(vibration_strength).state;
+            if (std::isnan(strength)) strength = 55.0f;
+            return std::min(strength, 55.0f) / 55.0f;
+      - delay: !lambda "return duration_ms;"
+      - output.turn_off: haptic_out
+
+  # A short tap on every button press, when "Vibrate on press" is on.
+  - id: press_feedback
+    then:
+      - if:
+          condition:
+            switch.is_on: vibrate_on_press
+          then:
+            - script.execute:
+                id: haptic_pulse
+                duration_ms: 60
+
+# ------------------------------------------------------------------ Motion
+#
+# Raw tilt readings, for your own experiments in Home Assistant. They sit under
+# Diagnostic and start disabled: enable one on the device page and it starts
+# recording. Pitch and roll come from gravity.
+
+motion:
+  - platform: lsm6ds
+    id: imu
+    i2c_id: i2c_bus
+    address: 0x6A
+    update_interval: 1s
+    accelerometer_range: 4G
+    accelerometer_odr: 104HZ
+    gyroscope_range: 2000DPS
+    gyroscope_odr: 208HZ
+
+sensor:
+  - platform: motion
+    id: acceleration_x
+    motion_id: imu
+    type: acceleration_x
+    name: "Acceleration X"
+    entity_category: diagnostic
+    disabled_by_default: true
+    filters: [throttle: 1s]
+  - platform: motion
+    id: acceleration_y
+    motion_id: imu
+    type: acceleration_y
+    name: "Acceleration Y"
+    entity_category: diagnostic
+    disabled_by_default: true
+    filters: [throttle: 1s]
+  - platform: motion
+    id: acceleration_z
+    motion_id: imu
+    type: acceleration_z
+    name: "Acceleration Z"
+    entity_category: diagnostic
+    disabled_by_default: true
+    filters: [throttle: 1s]
+  - platform: motion
+    id: pitch
+    motion_id: imu
+    type: pitch
+    name: "Pitch"
+    entity_category: diagnostic
+    disabled_by_default: true
+    filters: [throttle: 1s]
+  - platform: motion
+    id: roll
+    motion_id: imu
+    type: roll
+    name: "Roll"
+    entity_category: diagnostic
+    disabled_by_default: true
+    filters: [throttle: 1s]
+
+  # Diagnostics
+  - platform: wifi_signal
+    id: wifi_signal_db
+    name: "WiFi signal"
+    entity_category: diagnostic
+    update_interval: 60s
+  - platform: copy
+    id: wifi_signal_percent
+    source_id: wifi_signal_db
+    name: "WiFi signal percent"
+    entity_category: diagnostic
+    disabled_by_default: true
+    unit_of_measurement: "%"
+    device_class: ""
+    filters:
+      - lambda: return std::min(std::max(2 * (x + 100.0), 0.0), 100.0);
+  - platform: uptime
+    id: uptime_seconds
+    name: "Uptime"
+    entity_category: diagnostic
+    disabled_by_default: true
+
+text_sensor:
+  - platform: version
+    id: esphome_version
+    name: "ESPHome version"
+    hide_timestamp: true
+    entity_category: diagnostic
+    disabled_by_default: true

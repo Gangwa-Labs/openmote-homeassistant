@@ -1,0 +1,28 @@
+# Hold D-pad Up to brighten a light and D-pad Down to dim it, one step every 0.3 seconds until you let go.
+# Use your remote's own entity ids, from its device page in Home Assistant (they look like binary_sensor.openmote_1a2b3c_d_pad_up_held), and replace light.living_room with your light.
+alias: "OpenMote: hold the D-pad to dim"
+mode: restart
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.openmote_1a2b3c_d_pad_up_held
+    from: "off"
+    to: "on"
+    id: brighter
+  - trigger: state
+    entity_id: binary_sensor.openmote_1a2b3c_d_pad_down_held
+    from: "off"
+    to: "on"
+    id: dimmer
+actions:
+  - repeat:
+      while:
+        - condition: template
+          value_template: "{{ is_state(trigger.entity_id, 'on') }}"
+      sequence:
+        - action: light.turn_on
+          target:
+            entity_id: light.living_room
+          data:
+            brightness_step_pct: "{{ 10 if trigger.id == 'brighter' else -10 }}"
+        - delay:
+            milliseconds: 300

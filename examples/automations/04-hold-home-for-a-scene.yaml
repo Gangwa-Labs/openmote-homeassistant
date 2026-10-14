@@ -1,0 +1,16 @@
+# Hold Home for 0.8 seconds or longer to turn on a scene.
+# Use your remote's own entity ids, from its device page in Home Assistant (they look like event.openmote_1a2b3c_button_a), and replace scene.movie_night with your scene.
+alias: "OpenMote: hold Home for a scene"
+mode: single
+triggers:
+  - trigger: state
+    entity_id: event.openmote_1a2b3c_button_home
+    not_from: [unavailable]
+    not_to: [unavailable]
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state is not none and trigger.to_state.attributes.event_type == 'long_press_start' }}"
+actions:
+  - action: scene.turn_on
+    target:
+      entity_id: scene.movie_night

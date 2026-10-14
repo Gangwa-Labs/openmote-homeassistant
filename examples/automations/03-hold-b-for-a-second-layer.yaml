@@ -1,0 +1,54 @@
+# Button 1 toggles a light and Button 2 plays or pauses the TV. Hold B while you press them and they toggle a fan and skip a track instead.
+# Use your remote's own entity ids, from its device page in Home Assistant (they look like event.openmote_1a2b3c_button_a), and replace the light, fan and TV with yours. Layers like this live in Home Assistant, not in the remote.
+alias: "OpenMote: hold B for a second layer"
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: event.openmote_1a2b3c_button_1
+    not_from: [unavailable]
+    not_to: [unavailable]
+    id: button_1
+  - trigger: state
+    entity_id: event.openmote_1a2b3c_button_2
+    not_from: [unavailable]
+    not_to: [unavailable]
+    id: button_2
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state is not none and trigger.to_state.attributes.event_type == 'press_end' }}"
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: button_1
+          - condition: state
+            entity_id: binary_sensor.openmote_1a2b3c_button_b_held
+            state: "on"
+        sequence:
+          - action: fan.toggle
+            target:
+              entity_id: fan.living_room
+      - conditions:
+          - condition: trigger
+            id: button_1
+        sequence:
+          - action: light.toggle
+            target:
+              entity_id: light.living_room
+      - conditions:
+          - condition: trigger
+            id: button_2
+          - condition: state
+            entity_id: binary_sensor.openmote_1a2b3c_button_b_held
+            state: "on"
+        sequence:
+          - action: media_player.media_next_track
+            target:
+              entity_id: media_player.living_room_tv
+      - conditions:
+          - condition: trigger
+            id: button_2
+        sequence:
+          - action: media_player.media_play_pause
+            target:
+              entity_id: media_player.living_room_tv

@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in the OpenMote ESPHome firmware does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. For questions and setup help, our Discord is quicker: https://openmote.io/discord
+  - type: checkboxes
+    id: troubleshooting
+    attributes:
+      label: Before you start
+      options:
+        - label: I read the troubleshooting section of the README.
+          required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: firmware-version
+    attributes:
+      label: Firmware version
+      description: On the remote's device page in Home Assistant, under Device info. For example 26.10.1.
+    validations:
+      required: true
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: How is the firmware installed?
+      options:
+        - It is the firmware the remote came with, unchanged
+        - I took control in ESPHome Device Builder and installed my own build
+        - I installed it over USB some other way
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: home-assistant-version
+    attributes:
+      label: Home Assistant version
+      description: Settings > About. For example 2026.10.1.
+    validations:
+      required: true
+  - type: input
+    id: esphome-version
+    attributes:
+      label: ESPHome version, if you took control
+      description: The version of ESPHome Device Builder you built with. Leave it empty if you have not taken control.
+  - type: textarea
+    id: usb-log
+    attributes:
+      label: USB serial log
+      description: |
+        Plug the remote into a computer with a USB-C cable, open the logs in ESPHome Device Builder (or at https://web.esphome.io), reproduce the problem, and paste what it printed.
+      render: text

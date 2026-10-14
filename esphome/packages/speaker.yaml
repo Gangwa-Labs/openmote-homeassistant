@@ -1,0 +1,46 @@
+# OpenMote optional package: speaker
+#
+# Optional package. To add it, uncomment `packages:` and its speaker line in
+# openmote.yaml.
+#
+# Adds a media player, so Home Assistant can play sounds and text-to-speech
+# announcements on the remote's speaker. The amplifier switches on only while
+# something is playing and off again when it stops, so it stays silent and
+# draws almost nothing the rest of the time.
+#
+# It uses the amp_enable line defined in openmote.yaml. ESPHome warns that
+# audio and Bluetooth together use a lot of memory; openmote.yaml runs on WiFi
+# alone, so this is fine to add after Take Control.
+
+i2s_audio:
+  - id: i2s_out
+    i2s_lrclk_pin: GPIO5
+    i2s_bclk_pin: GPIO6
+
+speaker:
+  # MAX98357A class-D amplifier, one speaker.
+  - platform: i2s_audio
+    id: speaker_out
+    i2s_audio_id: i2s_out
+    dac_type: external
+    i2s_dout_pin: GPIO7
+    channel: mono
+
+media_player:
+  - platform: speaker
+    id: speaker_player
+    name: "Speaker"
+    announcement_pipeline:
+      speaker: speaker_out
+      format: FLAC
+      num_channels: 1
+    on_state:
+      - if:
+          condition:
+            or:
+              - media_player.is_playing: speaker_player
+              - media_player.is_announcing: speaker_player
+          then:
+            - switch.turn_on: amp_enable
+          else:
+            - switch.turn_off: amp_enable

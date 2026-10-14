@@ -1,190 +1,66 @@
-# OpenMote — Home Assistant / ESPHome
+# OpenMote for ESPHome
 
-ESPHome firmware that turns the **OpenMote Gen 3.3** into a native Home Assistant
-device. Every button, LED, the IR blaster, the speaker, the mic and the IMU
-become HA entities — no custom integration, no cloud.
+ESPHome firmware for OpenMote, an ESP32-S3 board with WiFi and Bluetooth that drops into a Wiimote shell, original or third-party. The board has 12 buttons, 4 LEDs, a vibration motor, a 6-axis motion sensor, a speaker, a microphone, an infrared emitter and receiver, USB-C and a rechargeable battery. ESPHome turns a plain text config into firmware, and Home Assistant has ESPHome support built in, so the remote needs no custom integration, no HACS (the Home Assistant Community Store) and no cloud.
 
-| File | Purpose |
-|------|---------|
-| `esphome/openmote-dist.yaml` | The firmware your board ships with. Fully self-contained — no `secrets.yaml`, no credentials compiled in. |
-| `docs/PINOUT.md` | Every GPIO on the board, plus the hardware gotchas. |
+![OpenMote assembled in a shell, above the bare board's front and back](docs/images/hero.jpg)
 
----
+## Get started
 
-## Setup
+Flashing it is one step: plug the remote into a computer, open `esphome/openmote.factory.yaml` in ESPHome, and install. If units ship with this config already installed, that step is already done.
 
-Your board ships flashed. You don't need this repo to get going.
+1. Charge it over USB-C.
+2. Give it your WiFi. Set it during the ESPHome install, or on your phone join the remote's setup hotspot, a WiFi network named openmote- plus six characters unique to your remote with no password, and on the setup page that opens (or at `http://192.168.4.1`) pick the WiFi network your Home Assistant is on and type its password.
+3. Within a few minutes Home Assistant finds it. In Home Assistant, go to Settings > Devices & services, find OpenMote under Discovered, click Add, then Submit. Home Assistant 2025.8 or newer sets up the encryption as it adds the remote, so there is no key to type.
 
-1. **Power it on.** With no WiFi credentials stored, it brings up its own
-   hotspot after about 20 seconds: **`OpenMote Setup`**.
-2. **Join it.** Password: **`betatest`**
-3. **A captive portal opens.** Pick your WiFi and enter its password. The board
-   reboots and joins your network.
-4. **Home Assistant finds it.** It should appear on its own under
-   **Settings → Devices & Services** as a discovered ESPHome node. Click
-   Confirm — there's nothing to type. If discovery doesn't fire (mDNS is often
-   blocked when HA runs in Docker), **Add Integration → ESPHome** and enter
-   `openmote.local` or its IP.
+You can also send the WiFi details from a Home Assistant with Bluetooth, where the remote shows up as Improv via BLE, or over the USB-C cable at [web.esphome.io](https://web.esphome.io) in Chrome or Edge.
 
-That's the whole thing. `betatest` is the only credential you need.
+![An OpenMote board seated in a shell, beside the shell's other half](docs/images/board-in-shell.jpg)
 
-### What you get
+## What you get in Home Assistant
 
-12 button `binary_sensor` entities, 4 LED `light` entities, an **Amplifier
-Enable** switch, a **Haptic Pulse** button (see below), and accel X/Y/Z + pitch
-+ roll from the IMU under Diagnostic. The speaker and mic are configured and
-available — enough to run the board as a voice satellite if you add a
-`voice_assistant:` block.
+The remote shows up as one device with 43 entities, Home Assistant's name for each control and reading, and anything your Home Assistant controls can go on its buttons. Button A's entity id, the name automations use for it, looks like `event.openmote_1a2b3c_button_a`: the six characters in the middle are your remote's own, the same ones in its name, so two remotes never clash. Copy your ids from the device page; every id and timing is in [docs/entities.md](docs/entities.md).
 
-Not exposed: **battery level** (its pin is on ADC2, which the WiFi radio owns —
-moving to ADC1 next revision) and **yaw/compass heading** (the magnetometer is
-cut from the design, and a 6-axis IMU can't get drift-free yaw without a
-magnetic reference).
+| Name | What it is | What it does |
+|---|---|---|
+| Button A, Button B, Button 1, Button 2, Button Plus, Button Minus, Button Home, Button Power, D-pad Up, D-pad Down, D-pad Left, D-pad Right | One event entity per button, for triggering automations | Sends `press_start` (press), `press_end` (release), `long_press_start` (long-press start, at 0.8 seconds) and `long_press_end` (long-press end) |
+| The same 12 names followed by "held", for example Button A held | One on/off sensor per button | On while held, for hold-to-repeat or a shift key |
+| LED 1, LED 2, LED 3, LED 4 | Light | On and off from Home Assistant, free for your own signals |
+| Vibrate | Button | One 150 ms pulse |
+| Vibration strength | Slider, 30 to 55 %, under Configuration | How hard every pulse runs, kept across restarts |
+| Vibrate on press | Switch, under Configuration | When on, a 60 ms tap on every button press, made by the remote itself |
+| Acceleration X, Acceleration Y, Acceleration Z, Pitch, Roll | Sensors, under Diagnostic, off by default | Raw tilt readings, at most once a second |
+| Status, WiFi signal | Sensors, under Diagnostic | Whether Home Assistant is connected, and signal strength every 60 seconds |
+| WiFi signal percent, Uptime, ESPHome version, Restart, Safe mode | Sensors and buttons, under Diagnostic, off by default | The signal as a percentage, time since start, the ESPHome version, a restart, and a restart into safe mode for recovery |
 
----
+A tap sends `press_start` and then `press_end`; a hold sends `press_start`, `long_press_start` and, on release, `long_press_end`. So put tap jobs on `press_end` and hold jobs on `long_press_start`. Taps land the instant you let go, with no wait for a possible second press; double press is yours to add, one button at a time, and the comment above `binary_sensor:` in `esphome/openmote.yaml` shows how.
 
-## A note on encryption
+[examples/automations/](examples/automations/) has four automations to paste into Home Assistant (new automation, three-dot menu, Edit in YAML): A toggles a light, hold the D-pad to dim, hold B as a shift key, and hold Home for a scene. Each one is written so the remote reconnecting never counts as a press.
 
-We shipped these with **API encryption turned off** on purpose. It means Home
-Assistant just discovers the board and adoption is a single Confirm click — no
-key to copy, nothing to paste, no chance of a typo standing between you and a
-working remote. For getting a beta unit onto your network in under a minute,
-it's the difference between fun and a chore.
+## Optional packages
 
-The tradeoff is that anyone already on your LAN can operate this board — mic and
-speaker included. On a home network we think that's a fine trade for a beta, but
-it's your network, so **please turn it back on if you'd rather**. Add a key to
-`api:` in `openmote-dist.yaml` and reflash:
+Two packages, ready-made blocks of config you switch on yourself, cover the speaker and infrared. The speaker package adds a media player, so Home Assistant can play sounds and announcements on the remote. The infrared package lets Home Assistant's own infrared support send and receive signals like a TV remote's (2026.4 or newer to send, 2026.6 or newer to receive). To add one, take control in ESPHome Device Builder (the ESPHome app for Home Assistant), uncomment `packages:` and that package's line in `openmote.yaml` by deleting the `#` in front of each, and install.
 
-```yaml
-api:
-  encryption:
-    key: "your-44-character-base64-key"
-```
+## Changing the firmware
 
-Generate one with `openssl rand -base64 32`. Home Assistant will ask for it the
-next time you adopt the device.
+ESPHome Device Builder, the ESPHome app for Home Assistant, lists the remote under **Discovered** with a button labelled **Take Control**. Click it and Device Builder copies `esphome/openmote.yaml` from this repo into itself. That copy is now your config: edit it there, click **Install**, pick the wireless option, and the remote restarts on the new firmware with its WiFi intact. Updates are yours to run: nothing on the remote changes until you install. Device Builder needs ESPHome 2026.6.0 or newer; this release was built with 2026.9.1. `esphome/openmote.factory.yaml`, the file Get started installs over USB, is the same config plus WiFi setup over Bluetooth and USB. Which chip pin each part is wired to is in [docs/pinout.md](docs/pinout.md).
 
----
+To reinstall over USB-C, choose Install and a USB option, or choose Manual download in the factory format and install that file at [web.esphome.io](https://web.esphome.io). If the computer cannot connect, hold **Power**, tap **Sync** (the reset button under the battery cover), release **Power**, and try again.
 
-## The haptic motor is disabled
-
-**On purpose, in firmware.** The **Haptic Pulse** button still appears in Home
-Assistant, it just doesn't do anything.
-
-There's a known issue with the motor on this hardware revision that's already
-fixed on the next one. We'd rather ship it switched off than have you chasing a
-fault that isn't yours.
-
-**One thing you will notice:** the motor buzzes while you're flashing the board
-over USB, and there's nothing the firmware can do about it — it happens before
-any code is running. It's harmless and we know about it. If the buzz carries on
-after a flash finishes, tap **Sync** — the reset button, under the battery cover
-on the back, bottom right.
-
-To turn the motor back on, restore the script body in `openmote-dist.yaml`:
-
-```yaml
-- id: haptic_pulse
-  mode: restart
-  then:
-    - output.set_level: {id: rumble_out, level: 80%}
-    - delay: 150ms
-    - output.turn_off: rumble_out
-```
-
----
-
-## Reflashing
-
-### Over the air — the easy path
-
-You can update your own board on your own network, without us involved.
-
-1. Install the **ESPHome Device Builder** add-on in Home Assistant.
-2. Create a device named **`openmote`** (the name must match).
-3. Paste in `openmote-dist.yaml`.
-4. **Install → Wirelessly.** OTA password: **`betatest`**
-
-**Your WiFi survives this.** `openmote-dist.yaml` carries no SSID or password on
-purpose — ESPHome only keeps user-entered credentials when none are compiled in.
-Add an SSID to that file and your network silently reverts on the next flash.
-
-### Over USB
-
-Needed to recover a board, or if you'd rather start clean.
-
-1. **Install → Manual download**, pick **Factory format**, save the
-   `.factory.bin`.
-2. Open <https://web.esphome.io> in Chrome or Edge.
-3. Plug in over USB-C, **Connect**, pick the port, **Install** the
-   `.factory.bin`.
-
-**A serial flash erases stored WiFi credentials** (OTA doesn't), so you'll go
-through the `OpenMote Setup` hotspot again afterwards.
-
-`improv_serial` is also enabled, so a browser that supports it can provision
-WiFi over the USB cable instead of the hotspot.
-
-> The board logs over **native USB (USB-Serial/JTAG)**, not UART0 — GPIO43/44
-> are wired to D-Pad Up/Down, so a UART0 console would take garbage every time
-> you press Up.
-
-### Download mode
-
-If flashing won't connect, force the bootloader. Two buttons are involved and
-they're on opposite sides of the board:
-
-- **Power** — on the top edge of the controller, labelled `Power`.
-- **Sync** — this is the reset button. **Slide off the battery cover on the
-  back**; it's in the **bottom right**, labelled `Sync`.
-
-Then:
-
-1. **Hold** Power.
-2. **Tap** Sync while still holding Power.
-3. **Release** Power, then retry the flash.
-
-Same trick recovers a board that won't boot.
-
----
+**Security.** Add the remote to Home Assistant right after setting up its WiFi, because that is when Home Assistant sets its encryption key. This config uses the same wireless update password on every remote, `CHANGE-ME-OTA`, so set your own once you take control. The microphone is on the board, and this config leaves it off. [docs/security.md](docs/security.md) shows how to turn it on, and how to change the password, use a fixed key or turn encryption off.
 
 ## Troubleshooting
 
-**Boot-loops as WiFi starts.** Check power before suspecting PSRAM. Running from
-USB with the battery disconnected browns out on the WiFi TX current spike, and
-it looks identical to a PSRAM misconfiguration. (PSRAM must be `octal` — `quad`
-or omitted gives a real boot loop.)
+- **It restarts over and over as WiFi starts.** Connect the battery and charge it. If you edited the config, keep `psram:` (the board's extra memory) set to `octal`.
+- **It never shows up.** Home Assistant finds the remote by itself when both are on the same network (not a guest network), and a Home Assistant in Docker also needs host networking for that. If the remote is on that network, find its IP address in your router's device list and add it under Settings > Devices & services > Add integration > ESPHome.
+- **It shows unavailable.** Its Status entity reads Disconnected, usually because the battery is flat or the remote is out of WiFi range: charge it or bring it closer. After 90 seconds away it opens its setup hotspot, which closes once it reconnects.
+- **Home Assistant asks for an encryption key.** The remote already has one, from another Home Assistant or something else on your network. Copy it with Show encryption key on the remote's device page in that Home Assistant (2025.12 or newer), or erase the remote over USB and set it up again.
+- **It restarts every 15 minutes.** Normal ESPHome behavior until Home Assistant connects. Add it to Home Assistant and the restarts stop.
+- **Logs.** Plug it into a computer over USB-C and open the logs in Device Builder or at [web.esphome.io](https://web.esphome.io). To see the startup scan that finds the motion sensor (at address `0x6A`), take control and set `level: DEBUG` under `logger:`.
 
-**No hotspot appears.** Give it the full 20 seconds. If the board already has
-credentials stored it won't fall back — flash over USB to clear them, or move it
-out of range of the known network.
+## Get one, get help
 
-**Never shows up in HA.** Confirm it joined your WiFi via your router's client
-list, then add it by IP rather than `openmote.local`. mDNS frequently doesn't
-cross into containerised HA installs.
+Hat & Hammer is the two of us, Samson Taxon and Ezra Bird, and we make OpenMote and sell it. We're funding the first production run on [Crowd Supply](https://www.crowdsupply.com/hat-and-hammer/openmote) until October 29, and you can back the bare board or the fully assembled remote there. Ask questions on our Discord at [openmote.io/discord](https://openmote.io/discord), and report bugs through the [issue form](https://github.com/openmote/openmote-homeassistant/issues/new/choose).
 
-**I²C finds nothing.** Expect `Found i2c device at address 0x6A` at boot — the
-IMU, and the only device on the bus now the magnetometer is cut.
+## License
 
-More hardware gotchas — strapping pins, the amp's analog SD pin, the reserved
-GPIOs — are in [`docs/PINOUT.md`](docs/PINOUT.md).
-
----
-
-## Hardware
-
-**Board:** ESP32-S3-WROOM-1-N16R8 — 16 MB flash, 8 MB Octal PSRAM, native
-USB-CDC. Full pin map: [`docs/PINOUT.md`](docs/PINOUT.md).
-
-Arduino, PlatformIO and ESP-IDF material lives in the
-[beta kit repo](https://github.com/Gangwa-Labs/openmote-beta-kit) instead.
-
----
-
-Problems, or something you'd change? Open an issue — we'd genuinely rather hear
-it than not.
-
-**Licence:** not settled yet — we're still deciding which open-source licence to
-go with, so nothing here carries one for now. Ask us if you want to reuse any of
-it in the meantime and we'll sort it out.
+The ESPHome config and our [Arduino library](https://github.com/openmote/OpenMote) are public now under MIT. The config may change before units ship, and the board design files will be published by then. The MIT license in [LICENSE](LICENSE) lets anyone use, change and share everything in this repo; the OpenMote name stays with Hat & Hammer. Firmware built from this config also contains ESPHome, which has its own licenses (MIT and GPLv3).

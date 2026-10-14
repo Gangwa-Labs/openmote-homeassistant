@@ -1,0 +1,35 @@
+# OpenMote factory firmware
+#
+# This is the file you flash: openmote.yaml plus the extras for
+# first-time setup. Edit openmote.yaml, not this file. After Take Control in
+# ESPHome Device Builder you get openmote.yaml on its own, without these extras.
+
+packages:
+  openmote: !include openmote.yaml
+
+# Lets ESPHome Device Builder find this remote and offer Take Control, which
+# copies the whole of openmote.yaml into your Device Builder.
+# Change this if you host the config somewhere else.
+dashboard_import:
+  package_import_url: github://openmote/openmote-homeassistant/esphome/openmote.yaml@main
+  import_full_config: true
+
+# WiFi setup over the USB-C cable, from a browser that supports Improv.
+improv_serial:
+  id: improv_serial_component
+
+# WiFi setup over Bluetooth, for example from the Home Assistant app. It only
+# offers itself while the remote is not connected to WiFi.
+# ESPHome 2026.10 renames this improv_ble; this name keeps working until 2027.4.
+esp32_improv:
+  id: improv_ble_component
+  authorizer: none
+
+# Bluetooth is only needed for setup. It switches off once WiFi connects, which
+# frees memory and leaves the radio to WiFi, and back on if WiFi drops.
+wifi:
+  on_connect:
+    - delay: 5s  # gives the Bluetooth setup time to report success
+    - ble.disable:
+  on_disconnect:
+    - ble.enable:

@@ -1,6 +1,5 @@
 # ESPHome build cache
 .esphome/
 
-# Never commit real credentials — only the .example template.
+# Never commit credentials
 secrets.yaml
-!secrets.yaml.example
